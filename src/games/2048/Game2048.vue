@@ -167,10 +167,10 @@ function startNew() {
 function checkBoard() {
   const run = save.active
   if (!run) return
-  if (isGameOver(run.board)) {
-    settle('game_over')
-  } else if (!run.acknowledgedTarget && Math.max(...run.board) >= TARGET) {
+  if (!run.acknowledgedTarget && Math.max(...run.board) >= TARGET) {
     overlay.value = 'target'
+  } else if (isGameOver(run.board)) {
+    settle('game_over')
   }
 }
 
@@ -180,6 +180,7 @@ function continueRun() {
     persist()
   }
   overlay.value = null
+  checkBoard()
 }
 
 function move(direction: Direction) {
