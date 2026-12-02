@@ -1,5 +1,16 @@
 # h5-games
-h5小游戏
+
+摸鱼游戏大厅和 2048。运行 `npm run dev` 本地开发，`npm run build` 生成 `dist/`。
+开发代理默认访问 `http://127.0.0.1:8000`，可用环境变量 `GAMES_PROXY_TARGET` 指定其他地址。
+连通后端前也可以在浏览器试玩本地棋盘与官方主题，登录后的通关记录和自定义主题会同步到服务端。
+
+## 二次开发
+
+- `src/App.vue` 管理游戏列表、hash 路由和一次性入场票据。新游戏在后端目录和这里的路由中分别注册。
+- `src/api.ts` 封装会话、上传、主题和成绩请求。数据库 ID 在 API 和前端均以字符串传递。
+- `src/games/2048/engine.ts` 是独立的 4×4 规则，包括移动合并、随机生成和终局判断。改动计分规则时，需与后端同步更新 `rulesVersion`。
+- `src/games/2048/storage.ts` 按账号保存棋盘和待同步成绩。结算后用同一局 UUID 补传，后端确认后移出队列。
+- `Game2048.vue` 处理触摸、键盘、结算与历史界面，`ThemePanel.vue` 管理主题，`TileCrop.vue` 统一预览与裁剪坐标。
 
 ## 尺寸适配
 
@@ -9,4 +20,19 @@ h5小游戏
 
 ## 微信小程序接入
 
-小程序可以通过 `web-view` 打开游戏的 HTTPS 地址，上线时需配置对应的业务域名。如果先打开 H5 宿主页，再由宿主页用 iframe 加载游戏，宿主页需要给 iframe 设置明确的宽高，并处理宿主页的安全区。部署到子目录时，入口地址应带末尾斜杠或以 `index.html` 结尾。
+把 `dist/` 放到 HTTPS 网站的 `/games/`，小程序默认从现有 API 域名的该目录打开。
+可在小程序 `config/app-config.json` 增加 `gamesH5Url` 覆盖游戏地址。上线时将 H5 域名添加为微信小程序业务域名。
+
+同域部署下，`/api/v1/` 仍转发到 FastAPI，`/games/` 服务静态文件，入口地址带末尾斜杠或 `index.html`。
+例如 Nginx 的网站根目录为 `/var/www` 时，将构建产物放在 `/var/www/games/`。
+
+```nginx
+location ^~ /games/ {
+    root /var/www;
+    index index.html;
+    access_log off;
+}
+```
+
+不同域名部署时，构建 H5 前通过 `VITE_GAMES_API_ORIGIN` 配置 API 源站，并在后端 `CORS_ALLOW_ORIGINS` 中加入 H5 的源地址。
+独立 H5 宿主页也可以用 iframe 加载同一入口，给 iframe 指定宽高，并由宿主页处理安全区。
