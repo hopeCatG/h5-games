@@ -1,0 +1,8 @@
+@use 'sass:math';
+
+$design-width: 375;
+$root-font-size: 16;
+
+@function rem($design-pixels) {
+  @return math.div($design-pixels, $root-font-size) * 1rem;
+}
