@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
-import { ApiError, getScores, getThemes, saveScore } from '../../api'
-import type { GameSession, ScoreInput, ScoreRecord, Theme } from '../../api'
+import { ApiError, getRevivalQuote, getScores, getThemes, reviveGame, saveScore } from '../../api'
+import type { GameSession, RevivalQuote, ScoreInput, ScoreRecord, Theme } from '../../api'
 import { TARGET, TILE_LEVELS, isGameOver, moveBoard, spawnTile } from './engine'
 import type { Direction } from './engine'
 import { finishRun, loadSave, startRun, writeSave } from './storage'
@@ -22,7 +22,11 @@ const chosenTheme = computed(() =>
 const endedBoard = ref<number[]>([])
 const board = computed(() => save.active?.board ?? endedBoard.value)
 const currentScore = computed(() => save.active?.score ?? save.last?.score ?? 0)
-const overlay = ref<'target' | 'end' | 'restart' | 'theme' | 'legend' | 'history' | null>(null)
+const overlay = ref<'target' | 'revival' | 'end' | 'restart' | 'theme' | 'legend' | 'history' | null>(null)
+const revivalQuote = ref<RevivalQuote | null>(null)
+const revivalBusy = ref<'quote' | 'pay' | null>(null)
+const revivalError = ref('')
+const pendingRevival = computed(() => save.active?.pendingRevivalCost ?? null)
 const storageError = ref(false)
 const syncError = ref('')
 const syncBusy = ref(false)
@@ -42,6 +46,7 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', {
 
 function persist() {
   storageError.value = !writeSave(userId, save)
+  return !storageError.value
 }
 
 async function refreshThemes() {
@@ -135,7 +140,7 @@ async function flushScores() {
 
 function settle(reason: ScoreInput['finishReason']) {
   const run = save.active
-  if (!run || !run.moves) return
+  if (!run || !run.moves || run.pendingRevivalCost !== null) return
   const item = finishRun(run, reason)
   // 结算、清空棋盘、待同步记录都写入同一个存档，避免页面关闭时出现只清棋盘的中间状态。
   endedBoard.value = run.board.slice()
@@ -148,6 +153,75 @@ function settle(reason: ScoreInput['finishReason']) {
   void flushScores()
 }
 
+async function loadRevivalQuote() {
+  const session = props.session
+  const run = save.active
+  if (!session || !run || revivalBusy.value) return
+  revivalBusy.value = 'quote'
+  try {
+    const quote = await getRevivalQuote('2048', session)
+    if (disposed || save.active !== run || overlay.value !== 'revival') return
+    if (quote.cost === null) {
+      settle('game_over')
+      return
+    }
+    revivalQuote.value = quote
+  } catch (error) {
+    if (!disposed && overlay.value === 'revival') {
+      revivalError.value = error instanceof Error ? error.message : '暂时无法查询划水币，请重试'
+    }
+  } finally {
+    revivalBusy.value = null
+  }
+}
+
+async function confirmRevival() {
+  const session = props.session
+  const run = save.active
+  if (!session || !run || revivalBusy.value) return
+  if (run.pendingRevivalCost === null) {
+    const quote = revivalQuote.value
+    if (!quote?.canAfford || quote.cost === null) return
+    // 先保存用户已确认的费用和终盘。刷新或超时后仍能用这份棋盘安全重试。
+    run.pendingRevivalCost = quote.cost
+    if (!persist()) {
+      run.pendingRevivalCost = null
+      revivalError.value = '无法保存复活进度，请允许浏览器存储后重试'
+      return
+    }
+  }
+
+  revivalBusy.value = 'pay'
+  revivalError.value = ''
+  let refreshQuote = false
+  try {
+    const result = await reviveGame('2048', session, run.id, run.board, run.moves, run.pendingRevivalCost)
+    if (disposed || save.active !== run) return
+    // 扣费成功后采用服务端返回的棋盘，继续同一局，分数和步数都从当前进度延续。
+    run.board = result.board
+    run.pendingRevivalCost = null
+    persist()
+    overlay.value = null
+  } catch (error) {
+    if (disposed || save.active !== run) return
+    if (error instanceof ApiError && [404, 409, 422].includes(error.status)) {
+      // 服务端明确拒绝时，回到报价阶段。网络中断等未知结果须保留原请求。
+      run.pendingRevivalCost = null
+      revivalQuote.value = null
+      persist()
+      revivalError.value = error.message
+      refreshQuote = true
+    } else {
+      revivalError.value = error instanceof ApiError && error.status === 401
+        ? '请从小程序重新打开，继续确认复活结果'
+        : '复活结果待确认，请重试'
+    }
+  } finally {
+    revivalBusy.value = null
+  }
+  if (refreshQuote) void loadRevivalQuote()
+}
+
 function newGame() {
   if (save.active?.moves) {
     overlay.value = 'restart'
@@ -157,6 +231,7 @@ function newGame() {
 }
 
 function startNew() {
+  if (pendingRevival.value !== null) return
   if (save.active?.moves) settle('early_exit')
   save.active = startRun()
   endedBoard.value = []
@@ -170,7 +245,15 @@ function checkBoard() {
   if (!run.acknowledgedTarget && Math.max(...run.board) >= TARGET) {
     overlay.value = 'target'
   } else if (isGameOver(run.board)) {
-    settle('game_over')
+    if (!props.session) {
+      settle('game_over')
+      return
+    }
+    revivalQuote.value = null
+    revivalError.value = ''
+    overlay.value = 'revival'
+    if (run.pendingRevivalCost === null) void loadRevivalQuote()
+    else void confirmRevival()
   }
 }
 
@@ -228,6 +311,7 @@ function keyDown(event: KeyboardEvent) {
 function cameOnline() {
   void flushScores().then(() => reloadHistory(false, overlay.value !== 'history'))
   void refreshThemes()
+  if (overlay.value === 'revival' && pendingRevival.value !== null) void confirmRevival()
 }
 
 onMounted(() => {
@@ -322,6 +406,27 @@ onUnmounted(() => {
           <div class="button-row">
             <button type="button" class="btn secondary" @click="settle('player_finished')">结束并记录</button>
             <button type="button" class="btn primary" @click="continueRun">继续挑战</button>
+          </div>
+        </template>
+        <template v-else-if="overlay === 'revival'">
+          <h2 id="result-title">复活继续？</h2>
+          <p class="muted">复活后移除两个最小的方块。</p>
+          <dl v-if="revivalQuote || pendingRevival !== null" class="revival-coins">
+            <div v-if="revivalQuote"><dt>当前余额</dt><dd>{{ revivalQuote.balance }} 划水币</dd></div>
+            <div><dt>本次消耗</dt><dd>{{ pendingRevival ?? revivalQuote?.cost }} 划水币</dd></div>
+          </dl>
+          <p v-if="revivalBusy" class="muted" role="status">
+            {{ revivalBusy === 'quote' ? '正在查询余额和费用…' : '正在确认复活结果…' }}
+          </p>
+          <p v-else-if="revivalError" class="notice error" role="alert">{{ revivalError }}</p>
+          <p v-else-if="revivalQuote && !revivalQuote.canAfford" class="muted">划水币余额不足。</p>
+          <div class="button-row">
+            <button v-if="pendingRevival === null" type="button" class="btn secondary" @click="settle('game_over')">结束并记录</button>
+            <button v-if="pendingRevival !== null || revivalQuote" type="button" class="btn primary"
+                    :disabled="!!revivalBusy || (pendingRevival === null && !revivalQuote?.canAfford)" @click="confirmRevival">
+              {{ pendingRevival !== null && !revivalBusy ? '重试复活' : '确认复活' }}
+            </button>
+            <button v-else-if="!revivalBusy" type="button" class="btn primary" @click="loadRevivalQuote">重试查询</button>
           </div>
         </template>
         <template v-else-if="overlay === 'end'">

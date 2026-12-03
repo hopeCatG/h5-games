@@ -1,5 +1,6 @@
 /** 同一个账号命名空间下同时存棋盘和待同步成绩，避免结算后丢失补传数据。 */
 import type { ScoreInput, ScoreRecord } from '../../api'
+import { createRunId } from '../run-id'
 import { RULES_VERSION, SIZE, newBoard } from './engine'
 import type { Board } from './engine'
 
@@ -10,6 +11,7 @@ export interface Run {
   moves: number
   startedAt: number
   acknowledgedTarget: boolean
+  pendingRevivalCost: number | null
 }
 export interface PendingScore {
   id: string
@@ -37,7 +39,8 @@ export function loadSave(userId: string | null): SaveData {
     const saved = raw ? (JSON.parse(raw) as Partial<SaveData> | null) : null
     if (!saved || saved.version !== VERSION || !Array.isArray(saved.pending)) return empty
     const active = saved.active && Array.isArray(saved.active.board) && saved.active.board.length === SIZE * SIZE &&
-      saved.active.board.every((tile) => Number.isSafeInteger(tile) && tile >= 0) ? saved.active : null
+      saved.active.board.every((tile) => Number.isSafeInteger(tile) && tile >= 0)
+      ? { ...saved.active, pendingRevivalCost: saved.active.pendingRevivalCost ?? null } : null
     return { ...empty, ...saved, active } as SaveData
   } catch {
     return empty
@@ -54,13 +57,7 @@ export function writeSave(userId: string | null, data: SaveData): boolean {
 }
 
 export function startRun(): Run {
-  // WebView 旧版可能没有 randomUUID，getRandomValues 可生成同一格式的 v4 UUID。
-  const bytes = crypto.getRandomValues(new Uint8Array(16))
-  bytes[6] = (bytes[6]! & 0x0f) | 0x40
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-  const id = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
-  return { id, board: newBoard(), score: 0, moves: 0, startedAt: Date.now(), acknowledgedTarget: false }
+  return { id: createRunId(), board: newBoard(), score: 0, moves: 0, startedAt: Date.now(), acknowledgedTarget: false, pendingRevivalCost: null }
 }
 
 export function finishRun(run: Run, finishReason: ScoreInput['finishReason']): PendingScore {

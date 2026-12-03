@@ -24,21 +24,36 @@ export interface GameSession {
   expiresAt: number
 }
 
-export interface ScoreInput {
+export interface TileScoreResult { maxTile: number; moveCount: number }
+export interface DollScoreResult { maxLevel: number; dropCount: number; mergeCount: number }
+
+export interface ScoreInput<Result = TileScoreResult> {
   rulesVersion: number
   score: number
   finishReason: 'game_over' | 'player_finished' | 'early_exit'
   durationMs: number
-  result: { maxTile: number; moveCount: number }
+  result: Result
 }
-export interface ScoreRecord extends ScoreInput {
+export interface ScoreRecord<Result = TileScoreResult> extends ScoreInput<Result> {
   runId: string
   finishedAt: string
 }
-export interface ScorePage {
-  items: ScoreRecord[]
+export interface ScorePage<Result = TileScoreResult> {
+  items: ScoreRecord<Result>[]
   nextCursor: string | null
   bestScore: number | null
+}
+
+export interface RevivalQuote {
+  cost: number | null
+  balance: string
+  canAfford: boolean
+}
+
+export interface RevivalResult {
+  board: number[]
+  cost: number
+  balance: string
 }
 
 export class ApiError extends Error {
@@ -142,12 +157,38 @@ export function deleteTheme(code: string, session: GameSession, themeId: string)
   return request(`/${code}/themes/${themeId}`, { method: 'DELETE' }, session)
 }
 
-export function saveScore(code: string, session: GameSession, runId: string, payload: ScoreInput): Promise<ScoreRecord> {
+export function saveScore<Result>(
+  code: string, session: GameSession, runId: string, payload: ScoreInput<Result>,
+): Promise<ScoreRecord<Result>> {
   return request(`/${code}/scores/${runId}`, { method: 'PUT', body: JSON.stringify(payload) }, session)
 }
 
-export function getScores(code: string, session: GameSession, cursor?: string): Promise<ScorePage> {
+export function getScores<Result = TileScoreResult>(
+  code: string, session: GameSession, cursor?: string,
+): Promise<ScorePage<Result>> {
   const query = new URLSearchParams({ limit: '15' })
   if (cursor) query.set('cursor', cursor)
   return request(`/${code}/scores?${query.toString()}`, {}, session)
+}
+
+export function getRevivalQuote(code: string, session: GameSession): Promise<RevivalQuote> {
+  return request(`/${code}/revival`, {}, session)
+}
+
+export function reviveGame(
+  code: string, session: GameSession, runId: string, board: number[], moveCount: number, expectedCost: number,
+): Promise<RevivalResult> {
+  return request(`/${code}/revival/${runId}`, {
+    method: 'PUT', body: JSON.stringify({ board, moveCount, expectedCost }),
+  }, session)
+}
+
+export interface DollRevivalPiece { id: number; level: number; top: number }
+
+export function reviveDolls(
+  session: GameSession, runId: string, pieces: DollRevivalPiece[], dropCount: number, expectedCost: number,
+): Promise<{ removedIds: number[]; cost: number; balance: string }> {
+  return request(`/doll_merge/revival/${runId}`, {
+    method: 'PUT', body: JSON.stringify({ pieces, dropCount, expectedCost }),
+  }, session)
 }

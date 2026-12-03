@@ -272,6 +272,15 @@ h3 { font-size: 1rem; }
 .sheet-body { padding: .85rem; }
 .result-modal { padding: 1.05rem; }
 .result-modal p { margin-top: .45rem; }
+.revival-coins {
+  margin: .7rem 0;
+  padding: .45rem .7rem;
+  border-radius: .62rem;
+  background: var(--violet-pale);
+  div { display: flex; align-items: baseline; justify-content: space-between; padding: .22rem 0; }
+  dt { color: var(--subtle); font-size: .9rem; }
+  dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 700; text-align: right; }
+}
 .button-row { display: flex; justify-content: flex-end; margin-top: .9rem; }
 .button-row > * + * { margin-left: .45rem; }
 .final-score { display: block; margin-top: .45rem; color: var(--purple); font-size: 1.8rem; }
@@ -354,3 +363,71 @@ h3 { font-size: 1rem; }
   strong { font-variant-numeric: tabular-nums; }
   span, time { color: var(--subtle); font-size: .86rem; }
 }
+
+.doll-card-art {
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 42% 12%, #fff3c6, #ffd7ad 65%, #f7a99d);
+  img {
+    position: absolute;
+    width: 5.3rem;
+    height: 5.3rem;
+    object-fit: cover;
+    border: .23rem solid rgba(255, 255, 255, .85);
+    border-radius: 50%;
+    box-shadow: 0 .55rem 1rem rgba(124, 63, 42, .2);
+  }
+  img:nth-child(1) { left: 19%; top: 36%; transform: rotate(-16deg); }
+  img:nth-child(2) { left: 40%; top: 16%; transform: rotate(7deg); }
+  img:nth-child(3) { left: 58%; top: 44%; transform: rotate(18deg); }
+}
+.doll-page .game-heading h1 { font-size: 2.05rem; letter-spacing: -.04em; }
+.doll-previews {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 .6rem;
+}
+.doll-preview {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  color: var(--subtle);
+  font-size: .86rem;
+  font-weight: 650;
+  .doll-thumb { width: 2.15rem; border-radius: 50%; background: #ffe2bc; color: #473546; }
+  .tile-content { font-size: .9rem; }
+}
+.doll-stage {
+  position: relative;
+  overflow: hidden;
+  border: .08rem solid #d7bc85;
+  border-radius: .85rem;
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  &.doll-warning { border-color: #cb626d; }
+}
+.doll-line-label {
+  position: absolute;
+  right: .35rem;
+  top: 25.7%;
+  transform: translateY(-120%);
+  padding: .09rem .23rem;
+  border-radius: .2rem;
+  background: #fff5e4;
+  color: #834a49;
+  font-size: .72rem;
+  pointer-events: none;
+  &.hot { background: #ffe1de; color: #ab333f; }
+}
+.round-theme .tile { border-radius: 50%; color: #483447; }
+.round-theme .tile[data-value='1'], .round-theme .tile[data-value='3'],
+.round-theme .tile[data-value='5'], .round-theme .tile[data-value='6'],
+.round-theme .tile[data-value='7'], .round-theme .tile[data-value='9'],
+.round-theme .tile[data-value='10'] { background: #ffe2bc; }
