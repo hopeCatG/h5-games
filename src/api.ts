@@ -50,7 +50,8 @@ export class ApiError extends Error {
   }
 }
 
-const API_ROOT = (import.meta.env.VITE_GAMES_API_ORIGIN ?? '').replace(/\/+$/, '') + '/api/v1/games'
+const API_ORIGIN = 'https://slack-off-api.skyblue.chat'
+const API_ROOT = API_ORIGIN.replace(/\/+$/, '') + '/api/v1/games'
 const SESSION_KEY = 'slacking-games-session'
 
 async function request<T>(path: string, options: RequestInit = {}, session: GameSession | null = null): Promise<T> {
